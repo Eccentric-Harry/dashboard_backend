@@ -9,6 +9,8 @@ import com.personal_dashboard.backend.repository.UserAccountRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.security.MessageDigest;
@@ -30,11 +32,43 @@ public class AuthService {
     private static final Duration TOKEN_CACHE_TTL = Duration.ofMinutes(5);
     private static final int TOKEN_CACHE_MAX_ENTRIES = 1_000;
 
+    @Value("${auth.token.ttl-days:30}")
+    private long tokenTtlDays = 30;
+
     private final PasscodeRepository passcodeRepository;
     private final AuthTokenRepository authTokenRepository;
     private final UserAccountRepository userAccountRepository;
 
     private final Map<String, CachedToken> validatedTokens = new ConcurrentHashMap<>();
+
+    public void setTokenTtlDays(long tokenTtlDays) {
+        this.tokenTtlDays = tokenTtlDays;
+    }
+
+    public long getTokenTtlDays() {
+        return tokenTtlDays;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void extendExistingActiveTokens() {
+        try {
+            Instant now = Instant.now();
+            Instant targetExpiry = now.plus(Duration.ofDays(tokenTtlDays));
+            List<AuthToken> activeTokens = authTokenRepository.findAll().stream()
+                    .filter(t -> t.getExpiresAt() != null && t.getExpiresAt().isAfter(now) && t.getExpiresAt().isBefore(targetExpiry))
+                    .toList();
+            if (!activeTokens.isEmpty()) {
+                for (AuthToken t : activeTokens) {
+                    t.setExpiresAt(targetExpiry);
+                    t.setUpdatedAt(now);
+                }
+                authTokenRepository.saveAll(activeTokens);
+                log.info("Extended {} active auth tokens to expire at {}", activeTokens.size(), targetExpiry);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to extend active auth tokens on startup", e);
+        }
+    }
 
     public Optional<String> verifyPasscode(String rawPasscode) {
         log.warn("Legacy verifyPasscode endpoint is disabled.");
@@ -86,7 +120,7 @@ public class AuthService {
                 .token(token)
                 .userId(sanitizedUsername)
                 .createdAt(now)
-                .expiresAt(now.plusSeconds(7 * 24 * 3600))
+                .expiresAt(now.plus(Duration.ofDays(tokenTtlDays)))
                 .build();
         authTokenRepository.save(authToken);
 
@@ -128,7 +162,7 @@ public class AuthService {
                 .token(token)
                 .userId(sanitizedUsername)
                 .createdAt(now)
-                .expiresAt(now.plusSeconds(7 * 24 * 3600))
+                .expiresAt(now.plus(Duration.ofDays(tokenTtlDays)))
                 .build();
         authTokenRepository.save(authToken);
 

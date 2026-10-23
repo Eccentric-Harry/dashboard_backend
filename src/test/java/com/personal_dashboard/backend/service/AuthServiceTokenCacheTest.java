@@ -4,13 +4,18 @@ import com.personal_dashboard.backend.model.AuthToken;
 import com.personal_dashboard.backend.repository.AuthTokenRepository;
 import com.personal_dashboard.backend.repository.PasscodeRepository;
 import com.personal_dashboard.backend.repository.UserAccountRepository;
+import com.personal_dashboard.backend.model.Passcode;
+import com.personal_dashboard.backend.model.UserAccount;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -74,5 +79,77 @@ class AuthServiceTokenCacheTest {
         Thread.sleep(250);
         assertTrue(authService.validateToken("short").isEmpty());
         verify(authTokenRepository, times(2)).findByToken("short");
+    }
+
+    @Test
+    void loginSetsTokenExpiryToAtLeastOneMonth() {
+        String passcode = "secret123";
+        String hash = AuthService.hashPasscode(passcode);
+        Passcode pc = Passcode.builder().id("p1").userId("harry").hash(hash).build();
+        when(passcodeRepository.findByUserId("harry")).thenReturn(List.of(pc));
+        when(userAccountRepository.existsById("harry")).thenReturn(true);
+
+        Instant before = Instant.now().plus(Duration.ofDays(30)).minusSeconds(5);
+        Optional<String> tokenOpt = authService.login("harry", passcode);
+        Instant after = Instant.now().plus(Duration.ofDays(30)).plusSeconds(5);
+
+        assertTrue(tokenOpt.isPresent());
+        ArgumentCaptor<AuthToken> captor = ArgumentCaptor.forClass(AuthToken.class);
+        verify(authTokenRepository).save(captor.capture());
+        AuthToken saved = captor.getValue();
+        assertEquals("harry", saved.getUserId());
+        assertTrue(saved.getExpiresAt().isAfter(before) && saved.getExpiresAt().isBefore(after),
+                "Token expiry should be 30 days from now");
+    }
+
+    @Test
+    void signupSetsTokenExpiryToAtLeastOneMonth() {
+        when(userAccountRepository.existsById("newuser")).thenReturn(false);
+
+        Instant before = Instant.now().plus(Duration.ofDays(30)).minusSeconds(5);
+        Optional<String> tokenOpt = authService.signup("newuser", "New User", "secret123");
+        Instant after = Instant.now().plus(Duration.ofDays(30)).plusSeconds(5);
+
+        assertTrue(tokenOpt.isPresent());
+        ArgumentCaptor<AuthToken> captor = ArgumentCaptor.forClass(AuthToken.class);
+        verify(authTokenRepository).save(captor.capture());
+        AuthToken saved = captor.getValue();
+        assertEquals("newuser", saved.getUserId());
+        assertTrue(saved.getExpiresAt().isAfter(before) && saved.getExpiresAt().isBefore(after),
+                "Token expiry should be 30 days from now");
+    }
+
+    @Test
+    void extendExistingActiveTokensUpdatesActiveTokensToThirtyDays() {
+        Instant now = Instant.now();
+        AuthToken activeToken = AuthToken.builder()
+                .token("active")
+                .userId("harry")
+                .expiresAt(now.plus(Duration.ofDays(5)))
+                .build();
+        AuthToken expiredToken = AuthToken.builder()
+                .token("expired")
+                .userId("harry")
+                .expiresAt(now.minusSeconds(100))
+                .build();
+        AuthToken alreadyExtended = AuthToken.builder()
+                .token("far")
+                .userId("harry")
+                .expiresAt(now.plus(Duration.ofDays(45)))
+                .build();
+
+        when(authTokenRepository.findAll()).thenReturn(List.of(activeToken, expiredToken, alreadyExtended));
+
+        authService.extendExistingActiveTokens();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AuthToken>> captor = ArgumentCaptor.forClass(List.class);
+        verify(authTokenRepository).saveAll(captor.capture());
+
+        List<AuthToken> savedList = captor.getValue();
+        assertEquals(1, savedList.size());
+        assertEquals("active", savedList.get(0).getToken());
+        assertTrue(savedList.get(0).getExpiresAt().isAfter(now.plus(Duration.ofDays(29))),
+                "Active token should be extended to target 30-day expiry");
     }
 }
