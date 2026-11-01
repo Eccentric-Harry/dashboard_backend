@@ -1,0 +1,127 @@
+{
+  "description": "Protein bread peanut butter sandwich",
+  "calories": 393,
+  "proteinGrams": 30,
+  "mealQuality": "B",
+  "mealType": "Breakfast",
+  "date": "2026-09-20",
+  "timestamp": { "$date": "2026-09-20T05:24:26Z" },
+  "mealItems": [
+    {
+      "name": "Protein Chef Double Protein Bread, 3 slices",
+      "serving_size": "81.0g",
+      "confidence": "high",
+      "calories": 218.9,
+      "protein": 19.0,
+      "carbs": 26.1,
+      "fat": 4.3,
+      "fiber": 10.4,
+      "sugar": 3.6,
+      "sodium": 353.0,
+      "saturated_fat": 0.4,
+      "is_hidden": false,
+      "clinical_item_flags": ["FORTIFIED_FUNCTIONAL", "HIGH_PROTEIN", "HIGH_FIBER"]
+    },
+    {
+      "name": "Pintola High Protein Peanut Butter, crunchy, unsweetened",
+      "serving_size": "30.0g",
+      "confidence": "medium",
+      "calories": 174.0,
+      "protein": 11.1,
+      "carbs": 5.4,
+      "fat": 12.6,
+      "fiber": 2.4,
+      "sugar": 0.9,
+      "sodium": 16.5,
+      "saturated_fat": 2.1,
+      "is_hidden": false,
+      "clinical_item_flags": ["FORTIFIED_FUNCTIONAL", "HIGH_OMEGA6"]
+    }
+  ],
+  "totalSummary": {
+    "calories_kcal": 392.9,
+    "protein_g": 30.1,
+    "carbs_g": 31.5,
+    "fat_g": 16.9,
+    "fiber_g": 12.8,
+    "sugar_g": 4.5,
+    "free_sugar_g": 3.6,
+    "sodium_mg": 369.5,
+    "saturated_fat_g": 2.5,
+    "whole_food_pct": 38.1
+  },
+  "glycaemicAssessment": {
+    "total_meal_glycaemic_load": 8.3,
+    "gl_adjusted": 6.2,
+    "gl_classification": "Low (GL<10)",
+    "insulin_impact_summary": "Only 15.7 g available carbs, carried on 23% protein whole-wheat bread. Fat, protein and 12.8 g fibre cut the reducible load by the full 35%, leaving a flat glucose curve."
+  },
+  "healthAnalysis": {
+    "medical_analysis": [
+      {
+        "condition": "Inflammation",
+        "risk": "medium",
+        "findings": [
+          "Peanut oil delivers ~4.7 g linoleic acid with near-zero ALA, pushing eicosanoid synthesis down the omega-6 arachidonic pathway.",
+          "No omega-3 source competes for the desaturase enzymes shared by both fatty acid families."
+        ],
+        "recommendations": [
+          "Stir 10 g ground flaxseed into the spread: ~2.3 g ALA brings the ratio under 15:1.",
+          "Swap 10 g of the peanut butter for 10 g walnut butter: ~0.9 g ALA."
+        ]
+      },
+      {
+        "condition": "Gut Health",
+        "risk": "low",
+        "findings": [
+          "12.8 g fibre — wheat arabinoxylan plus peanut and oat fibre — reaches the colon intact and feeds butyrate-producing bacteria.",
+          "This single meal supplies 43% of the 30 g daily fibre target."
+        ],
+        "recommendations": [
+          "Keep total fluid above 2.5 L daily so this fibre load stays soft and mobile."
+        ]
+      },
+      {
+        "condition": "Blood Sugar & Metabolic Health",
+        "risk": "low",
+        "findings": [
+          "30.1 g protein and 16.9 g fat slow gastric emptying, spreading glucose absorption across hours.",
+          "Isolated wheat and soy protein displace starch in the bread, so available carbs are only 15.7 g."
+        ],
+        "recommendations": [
+          "Keep this as the standing breakfast template; it needs no glycaemic correction."
+        ]
+      }
+    ]
+  },
+  "recompositionAssessment": {
+    "meal_context": "main",
+    "meal_quality": "good",
+    "letter_grade": "B",
+    "overall_score": 80,
+    "score_rationale": "As a main meal, this is a strong recomposition breakfast: 30.1 g protein, 12.8 g fibre and a Low glycaemic load on 393 kcal. Raw score is 88, but both components are formulated products, so C3b caps it at 80.",
+    "fitness_alignment": "Delivers 20.3% of daily protein for 18.5% of calories with minimal free sugar — an efficient recomposition breakfast that leaves room for three more protein occasions.",
+    "strengths": [
+      "30.1 g protein hits the per-main-meal benchmark exactly, from 393 kcal.",
+      "Sodium 370 mg and saturated fat 2.5 g both sit in the best tier.",
+      "Free sugar is 3.6 g, all from the bread; the peanut butter adds none."
+    ],
+    "concerns": [
+      "Whole-food kcal is only 38.1% — both components are formulated.",
+      "Carbs at 32.1% of kcal fall 2.9 points below the 35% band.",
+      "No omega-3 source balances the peanut butter's linoleic acid."
+    ],
+    "improvements": [
+      "Add 1 banana (100 g): carbs reach 45.1% of kcal, all three macro criteria in range → raw 91, still 80 (B) under C3b.",
+      "Add 10 g ground flaxseed: ~2.3 g ALA clears HIGH_OMEGA6, Inflammation drops to low → 80 (B).",
+      "Only replacing over half these kcal with whole food (200 g curd plus fruit) lifts C3b; nothing short of that beats 80 (B)."
+    ]
+  },
+  "dailyContext": {
+    "calories_pct": 18.5,
+    "protein_pct": 20.3,
+    "carbs_pct": 12.5,
+    "fat_pct": 28.6,
+    "sodium_pct": 16.1
+  }
+}

@@ -67,6 +67,7 @@ public class MealEntry {
     private Map<String, Object> satietyAndEnergyProfile;
     private Map<String, Object> nutritionalBalanceDiagnostic;
     private Map<String, Object> dailyContext;
+    private Map<String, Object> glycaemicAssessment;
 
     /**
      * What this analysis cost to produce: token counts and price, broken down by pipeline

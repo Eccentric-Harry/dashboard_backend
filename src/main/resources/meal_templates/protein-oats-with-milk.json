@@ -1,0 +1,125 @@
+{
+  "description": "Protein oats with milk",
+  "calories": 682,
+  "proteinGrams": 42,
+  "mealQuality": "B",
+  "mealType": "Breakfast",
+  "date": "2026-10-01",
+  "timestamp": { "$date": "2026-10-01T03:30:00Z" },
+  "mealItems": [
+    {
+      "name": "Pintola High Protein Oats, Dark Chocolate",
+      "serving_size": "100.0g",
+      "confidence": "high",
+      "calories": 392.0,
+      "protein": 26.0,
+      "carbs": 54.6,
+      "fat": 7.8,
+      "fiber": 9.6,
+      "sugar": 14.0,
+      "sodium": 130.0,
+      "saturated_fat": 2.1,
+      "is_hidden": false,
+      "clinical_item_flags": ["FORTIFIED_FUNCTIONAL", "HIGH_PROTEIN", "HIGH_FIBER", "HIGH_GL"]
+    },
+    {
+      "name": "Toned milk",
+      "serving_size": "500.0ml",
+      "confidence": "high",
+      "calories": 290.0,
+      "protein": 15.5,
+      "carbs": 24.0,
+      "fat": 15.0,
+      "fiber": 0.0,
+      "sugar": 24.0,
+      "sodium": 220.0,
+      "saturated_fat": 9.5,
+      "is_hidden": false,
+      "clinical_item_flags": ["WHOLE_FOOD", "HIGH_PROTEIN", "HIGH_SAT_FAT", "INTRINSIC_SUGAR"]
+    }
+  ],
+  "totalSummary": {
+    "calories_kcal": 682.0,
+    "protein_g": 41.5,
+    "carbs_g": 78.6,
+    "fat_g": 22.8,
+    "fiber_g": 9.6,
+    "sugar_g": 38.0,
+    "free_sugar_g": 9.5,
+    "sodium_mg": 350.0,
+    "saturated_fat_g": 11.6,
+    "whole_food_pct": 74.4
+  },
+  "glycaemicAssessment": {
+    "total_meal_glycaemic_load": 34.2,
+    "gl_adjusted": 24.4,
+    "gl_classification": "High (GL≥20)",
+    "insulin_impact_summary": "Oats and lactose give raw GL 34.2, and 6.2 of it is jaggery that no co-ingestion can blunt. Fibre, protein and fat cut the rest by 35%, leaving 24.4."
+  },
+  "healthAnalysis": {
+    "medical_analysis": [
+      {
+        "condition": "Cardiovascular",
+        "risk": "high",
+        "findings": [
+          "11.6 g saturated fat — 58% of the daily cap — mostly palmitic and myristic acid from toned milk, which suppress hepatic LDL-receptor expression.",
+          "Sodium is only 350 mg, so the risk here comes entirely from the milk fat."
+        ],
+        "recommendations": [
+          "Use 500 ml double-toned milk: saturated fat falls to 7.1 g.",
+          "Use 500 ml skimmed milk: saturated fat falls to 3.6 g, −105 kcal."
+        ]
+      },
+      {
+        "condition": "Blood Sugar & Metabolic Health",
+        "risk": "medium",
+        "findings": [
+          "Jaggery supplies 9.5 g free sucrose, a non-reducible 6.2 GL that fibre and protein cannot blunt.",
+          "Oat beta-glucan and 41.5 g protein slow gastric emptying, cutting the remaining load by the full 35%."
+        ],
+        "recommendations": [
+          "Keep the oats at 100 g: each extra 30 g adds 2.9 g jaggery sugar and ~1.9 non-reducible GL."
+        ]
+      },
+      {
+        "condition": "Micronutrient Adequacy",
+        "risk": "low",
+        "findings": [
+          "6.8 mg iron (38% DV) and 176 mg magnesium from the oats blend, plus ~600 mg calcium (60% DV) from the milk.",
+          "Milk calcium partly inhibits non-heme iron absorption, so the usable iron is lower than the label figure."
+        ],
+        "recommendations": [
+          "Have 100 g guava alongside: ~200 mg vitamin C improves non-heme iron uptake."
+        ]
+      }
+    ]
+  },
+  "recompositionAssessment": {
+    "meal_context": "main",
+    "meal_quality": "good",
+    "letter_grade": "B",
+    "overall_score": 76,
+    "score_rationale": "As a main meal, this is a strong recomposition breakfast — 41.5 g protein, 9.6 g fibre, all three macros in range. It loses points only on 11.6 g saturated fat from toned milk, and C3b holds formulated products at B. Switching to double-toned milk is the highest-leverage change.",
+    "fitness_alignment": "28% of daily protein for 32.1% of daily calories — an efficient recomposition breakfast that front-loads the day's protein.",
+    "strengths": [
+      "41.5 g protein — 28% of the daily target — with all three macros in range.",
+      "9.6 g fibre and 6.8 mg iron (38% DV) from the oats blend.",
+      "~600 mg calcium (60% DV) from the milk, and sodium only 350 mg."
+    ],
+    "concerns": [
+      "11.6 g saturated fat — 58% of the daily cap — almost all from 500 ml toned milk.",
+      "9.5 g free sugar from jaggery enters as a non-reducible 6.2 GL."
+    ],
+    "improvements": [
+      "Use 500 ml double-toned milk: saturated fat 7.1 g → 80 (B), the C3b ceiling.",
+      "Use 500 ml skimmed milk: saturated fat 3.6 g, −105 kcal, but fat drops to 16% of kcal → 80 (B)."
+    ]
+  },
+  "dailyContext": {
+    "calories_pct": 32.1,
+    "protein_pct": 28.0,
+    "carbs_pct": 31.2,
+    "fat_pct": 38.6,
+    "sodium_pct": 15.2
+  }
+}

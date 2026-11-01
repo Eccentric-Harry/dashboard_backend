@@ -555,6 +555,7 @@ public class DailyFoodLogService {
                 .satietyAndEnergyProfile(entry.getSatietyAndEnergyProfile())
                 .nutritionalBalanceDiagnostic(entry.getNutritionalBalanceDiagnostic())
                 .dailyContext(entry.getDailyContext())
+                .glycaemicAssessment(entry.getGlycaemicAssessment())
                 .build();
     }
 
@@ -599,6 +600,7 @@ public class DailyFoodLogService {
                         .satietyAndEnergyProfile(entry.getSatietyAndEnergyProfile())
                         .nutritionalBalanceDiagnostic(entry.getNutritionalBalanceDiagnostic())
                         .dailyContext(entry.getDailyContext())
+                        .glycaemicAssessment(entry.getGlycaemicAssessment())
                         .build());
             }
         }

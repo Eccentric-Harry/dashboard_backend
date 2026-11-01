@@ -70,6 +70,10 @@ public class FoodEntryRequest {
     @JsonProperty("daily_context")
     private Map<String, Object> dailyContext;
 
+    @JsonProperty("glycaemic_assessment")
+    @com.fasterxml.jackson.annotation.JsonAlias({"glycaemicAssessment"})
+    private Map<String, Object> glycaemicAssessment;
+
     @JsonProperty("meal_quality")
     private String mealQuality;
 
@@ -89,5 +93,6 @@ public class FoodEntryRequest {
     @JsonProperty("import_key")
     private String importKey;
 
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.personal_dashboard.backend.util.FlexibleInstantDeserializer.class)
     private java.time.Instant timestamp;
 }

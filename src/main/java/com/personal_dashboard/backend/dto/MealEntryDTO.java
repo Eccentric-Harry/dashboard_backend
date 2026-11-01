@@ -71,4 +71,8 @@ public class MealEntryDTO {
 
     @JsonProperty("daily_context")
     private Map<String, Object> dailyContext;
+
+    @JsonProperty("glycaemic_assessment")
+    @com.fasterxml.jackson.annotation.JsonAlias({"glycaemicAssessment"})
+    private Map<String, Object> glycaemicAssessment;
 }

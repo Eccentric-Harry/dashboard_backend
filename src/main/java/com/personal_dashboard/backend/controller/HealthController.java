@@ -41,6 +41,14 @@ public class HealthController {
                         @Valid @RequestBody FoodEntryRequest request) {
                 log.info("POST /health/food — {} on {}", request.getMealType(), request.getDate());
 
+                Map<String, Object> healthAnalysis = request.getHealthAnalysis();
+                if (request.getGlycaemicAssessment() != null) {
+                        healthAnalysis = healthAnalysis != null ? new LinkedHashMap<>(healthAnalysis) : new LinkedHashMap<>();
+                        if (!healthAnalysis.containsKey("glycaemic_assessment")) {
+                                healthAnalysis.put("glycaemic_assessment", request.getGlycaemicAssessment());
+                        }
+                }
+
                 MealEntry entry = MealEntry.builder()
                                 .description(request.getDescription())
                                 .calories(request.getCalories())
@@ -59,11 +67,12 @@ public class HealthController {
                                 .gapsAndWarnings(request.getGapsAndWarnings())
                                 .technicalDiagnostic(request.getTechnicalDiagnostic())
                                 .acneImpactAssessment(request.getAcneImpactAssessment())
-                                .healthAnalysis(request.getHealthAnalysis())
+                                .healthAnalysis(healthAnalysis)
                                 .recompositionAssessment(request.getRecompositionAssessment())
                                 .satietyAndEnergyProfile(request.getSatietyAndEnergyProfile())
                                 .nutritionalBalanceDiagnostic(request.getNutritionalBalanceDiagnostic())
                                 .dailyContext(request.getDailyContext())
+                                .glycaemicAssessment(request.getGlycaemicAssessment())
                                 .build();
 
                 // Save the newly added entry to MongoDB
@@ -89,11 +98,12 @@ public class HealthController {
                                 .gapsAndWarnings(entry.getGapsAndWarnings())
                                 .technicalDiagnostic(entry.getTechnicalDiagnostic())
                                 .acneImpactAssessment(entry.getAcneImpactAssessment())
-                                .healthAnalysis(entry.getHealthAnalysis())
+                                .healthAnalysis(healthAnalysis)
                                 .recompositionAssessment(entry.getRecompositionAssessment())
                                 .satietyAndEnergyProfile(entry.getSatietyAndEnergyProfile())
                                 .nutritionalBalanceDiagnostic(entry.getNutritionalBalanceDiagnostic())
                                 .dailyContext(entry.getDailyContext())
+                                .glycaemicAssessment(entry.getGlycaemicAssessment())
                                 .build();
 
                 return ResponseEntity.status(HttpStatus.CREATED).body(buildResponse(responseDto));
@@ -109,6 +119,14 @@ public class HealthController {
                         @PathVariable String entryId,
                         @Valid @RequestBody FoodEntryRequest request) {
                 log.info("PUT /health/food/{}/meal/{}", mealId, entryId);
+
+                Map<String, Object> healthAnalysis = request.getHealthAnalysis();
+                if (request.getGlycaemicAssessment() != null) {
+                        healthAnalysis = healthAnalysis != null ? new LinkedHashMap<>(healthAnalysis) : new LinkedHashMap<>();
+                        if (!healthAnalysis.containsKey("glycaemic_assessment")) {
+                                healthAnalysis.put("glycaemic_assessment", request.getGlycaemicAssessment());
+                        }
+                }
 
                 MealEntry updatedEntry = MealEntry.builder()
                                 .description(request.getDescription())
@@ -128,11 +146,12 @@ public class HealthController {
                                 .gapsAndWarnings(request.getGapsAndWarnings())
                                 .technicalDiagnostic(request.getTechnicalDiagnostic())
                                 .acneImpactAssessment(request.getAcneImpactAssessment())
-                                .healthAnalysis(request.getHealthAnalysis())
+                                .healthAnalysis(healthAnalysis)
                                 .recompositionAssessment(request.getRecompositionAssessment())
                                 .satietyAndEnergyProfile(request.getSatietyAndEnergyProfile())
                                 .nutritionalBalanceDiagnostic(request.getNutritionalBalanceDiagnostic())
                                 .dailyContext(request.getDailyContext())
+                                .glycaemicAssessment(request.getGlycaemicAssessment())
                                 .build();
 
                 DailyFoodLog result = dailyFoodLogService.updateMeal(
@@ -161,11 +180,12 @@ public class HealthController {
                                 .gapsAndWarnings(request.getGapsAndWarnings())
                                 .technicalDiagnostic(request.getTechnicalDiagnostic())
                                 .acneImpactAssessment(request.getAcneImpactAssessment())
-                                .healthAnalysis(request.getHealthAnalysis())
+                                .healthAnalysis(healthAnalysis)
                                 .recompositionAssessment(request.getRecompositionAssessment())
                                 .satietyAndEnergyProfile(request.getSatietyAndEnergyProfile())
                                 .nutritionalBalanceDiagnostic(request.getNutritionalBalanceDiagnostic())
                                 .dailyContext(request.getDailyContext())
+                                .glycaemicAssessment(request.getGlycaemicAssessment())
                                 .build();
 
                 return ResponseEntity.ok(buildResponse(responseDto));
