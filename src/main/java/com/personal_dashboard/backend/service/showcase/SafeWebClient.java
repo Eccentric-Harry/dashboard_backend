@@ -100,7 +100,7 @@ public class SafeWebClient {
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("That doesn't look like a web link");
         }
-    }
+     }
 
     static void requirePublic(URI uri) throws IOException {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);

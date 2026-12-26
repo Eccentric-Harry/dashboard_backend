@@ -41,14 +41,6 @@ public class AuthService {
 
     private final Map<String, CachedToken> validatedTokens = new ConcurrentHashMap<>();
 
-    public void setTokenTtlDays(long tokenTtlDays) {
-        this.tokenTtlDays = tokenTtlDays;
-    }
-
-    public long getTokenTtlDays() {
-        return tokenTtlDays;
-    }
-
     @EventListener(ApplicationReadyEvent.class)
     public void extendExistingActiveTokens() {
         try {
