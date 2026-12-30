@@ -22,6 +22,10 @@ import com.personal_dashboard.backend.model.PushSubscription;
 import com.personal_dashboard.backend.model.ScheduledNotification;
 import com.personal_dashboard.backend.model.SyncOutboxEntry;
 import com.personal_dashboard.backend.model.TaskSyncMapping;
+import com.personal_dashboard.backend.model.Race;
+import com.personal_dashboard.backend.model.YearKit;
+import com.personal_dashboard.backend.model.YearMoment;
+import com.personal_dashboard.backend.model.YearPlan;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -82,6 +86,8 @@ import java.time.Duration;
  *   <li>{@code shopping_items.userId} — every /shopping load reads the user's whole list.</li>
  *   <li>{@code shopping_memory.userId} <em>unique</em> — one memory per user, created by the first add.</li>
  *   <li>{@code wishlist_items.userId} — every Wishlist load reads the user's wishes.</li>
+ *   <li>{@code year_plans (userId, year)}, {@code races / year_moments (userId, date)} and
+ *       {@code year_kits.userId} <em>unique</em> — the /year route's one read per visit.</li>
  *   <li>{@code push_subscriptions.endpoint} <em>unique</em> — an endpoint identifies one device,
  *       so this is what stops two tabs subscribing at once from creating two rows and pushing
  *       the same alert twice. The uniqueness is the mechanism, not a nicety.</li>
@@ -131,6 +137,10 @@ public class MongoIndexInitializer {
         ensure(ShoppingItem.class, new Index().on("userId", Sort.Direction.ASC).named("user_idx"));
         ensure(ShoppingMemory.class, new Index().on("userId", Sort.Direction.ASC).unique().named("user_unique"));
         ensure(WishlistItem.class, new Index().on("userId", Sort.Direction.ASC).named("user_idx"));
+        ensure(YearPlan.class, new Index().on("userId", Sort.Direction.ASC).on("year", Sort.Direction.ASC).named("user_year_idx"));
+        ensure(Race.class, new Index().on("userId", Sort.Direction.ASC).on("date", Sort.Direction.ASC).named("user_date_idx"));
+        ensure(YearMoment.class, new Index().on("userId", Sort.Direction.ASC).on("date", Sort.Direction.ASC).named("user_date_idx"));
+        ensure(YearKit.class, new Index().on("userId", Sort.Direction.ASC).unique().named("user_unique"));
         ensure(PushSubscription.class, new Index().on("endpoint", Sort.Direction.ASC).unique().named("endpoint_unique"));
         ensure(PushSubscription.class, new Index().on("userId", Sort.Direction.ASC).on("active", Sort.Direction.ASC).named("user_active_idx"));
         ensure(ScheduledNotification.class, new Index().on("status", Sort.Direction.ASC).on("fireAt", Sort.Direction.ASC).on("nextAttemptAt", Sort.Direction.ASC).named("status_fire_attempt_idx"));
