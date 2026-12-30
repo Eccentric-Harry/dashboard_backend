@@ -39,5 +39,11 @@ public class FinancialTransaction {
      * purchase paid for from the goal. A goal's progress is derived from these rows.
      */
     private String goalId;
+    /**
+     * Spending paid up front: how many months it covers, the payment month included (12 for a
+     * yearly plan). Months' spending counts one share each; the balance moves in full on the
+     * day. Null reads as 1 — see {@code MoneyFlow.shareIn}.
+     */
+    private Integer coversMonths;
     private Instant timestamp;
 }

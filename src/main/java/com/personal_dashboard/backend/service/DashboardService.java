@@ -17,6 +17,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -125,19 +126,17 @@ public class DashboardService {
         public FinanceMetrics aggregateFinanceData(LocalDate targetDate) {
                 log.debug("Aggregating finance dashboard data for month of {}", targetDate);
                 YearMonth currentMonth = YearMonth.from(targetDate);
-                LocalDate monthStart = currentMonth.atDay(1);
-                LocalDate monthEnd = currentMonth.atEndOfMonth();
 
-                // Fetch all transactions for the month (flattened from the daily logs)
-                List<TransactionDTO> transactions = financeService.getTransactionsByDateStringRange(
-                                monthStart.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                                monthEnd.format(DateTimeFormatter.ISO_LOCAL_DATE));
+                // Rows logged this month, plus this month's share of earlier multi-month payments.
+                List<FinanceService.MonthEntry> entries = financeService.getMonthEntries(currentMonth);
+                List<TransactionDTO> transactions = entries.stream()
+                                .filter(e -> !e.carried())
+                                .map(FinanceService.MonthEntry::transaction)
+                                .sorted(Comparator.comparing(TransactionDTO::getDate).reversed())
+                                .toList();
 
                 // Separate spending and income (see isExpense: untyped rows are spend; transfers are neither)
-                BigDecimal totalExpenses = transactions.stream()
-                                .filter(DashboardService::isExpense)
-                                .map(t -> BigDecimal.valueOf(t.getAmount()))
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal totalExpenses = sumCounted(entries, DashboardService::isExpense);
 
                 BigDecimal totalIncome = transactions.stream()
                                 .filter(t -> "Income".equalsIgnoreCase(t.getType()))
@@ -155,7 +154,7 @@ public class DashboardService {
                                 : 0.0;
 
                 // Build budget items (grouped by category)
-                List<BudgetItem> budgetItems = buildBudgetItems(transactions);
+                List<BudgetItem> budgetItems = buildBudgetItems(entries);
 
                 return FinanceMetrics.builder()
                                 .month(currentMonth.format(DateTimeFormatter.ofPattern("yyyy-MM")))
@@ -253,13 +252,13 @@ public class DashboardService {
         /**
          * Helper: Build budget items grouped by category
          */
-        private List<BudgetItem> buildBudgetItems(List<TransactionDTO> transactions) {
+        private List<BudgetItem> buildBudgetItems(List<FinanceService.MonthEntry> entries) {
                 Map<String, BigDecimal> categorySpend = new HashMap<>();
 
-                transactions.stream()
-                                .filter(DashboardService::isExpense)
-                                .forEach(t -> categorySpend.merge(t.getCategory(),
-                                                BigDecimal.valueOf(t.getAmount()), BigDecimal::add));
+                entries.stream()
+                                .filter(e -> isExpense(e.transaction()))
+                                .forEach(e -> categorySpend.merge(e.transaction().getCategory(),
+                                                e.counted(), BigDecimal::add));
 
                 // Mock per-category budgets
                 Map<String, BigDecimal> categoryBudgets = Map.of(
@@ -444,31 +443,31 @@ public class DashboardService {
                 return MoneyFlow.isSpending(t.getType());
         }
 
+        /** What the matching rows cost this month — a multi-month payment counts its share, not its price. */
+        private static BigDecimal sumCounted(List<FinanceService.MonthEntry> entries, Predicate<TransactionDTO> filter) {
+                return entries.stream()
+                                .filter(e -> filter.test(e.transaction()))
+                                .map(FinanceService.MonthEntry::counted)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
         /**
          * Get spending summary for a specific month
          */
         public Map<String, Object> getSpendingSummary(YearMonth month) {
                 log.debug("Building spending summary for {}", month);
-                LocalDate monthStart = month.atDay(1);
-                LocalDate monthEnd = month.atEndOfMonth();
-
-                List<TransactionDTO> transactions = financeService.getTransactionsByDateStringRange(
-                                monthStart.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                                monthEnd.format(DateTimeFormatter.ISO_LOCAL_DATE));
+                List<FinanceService.MonthEntry> entries = financeService.getMonthEntries(month);
 
                 // Calculate total spent
-                BigDecimal totalExpenses = transactions.stream()
-                                .filter(DashboardService::isExpense)
-                                .map(t -> BigDecimal.valueOf(t.getAmount()))
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal totalExpenses = sumCounted(entries, DashboardService::isExpense);
 
                 // Group by category
-                Map<String, BigDecimal> categorySpend = transactions.stream()
-                                .filter(DashboardService::isExpense)
+                Map<String, BigDecimal> categorySpend = entries.stream()
+                                .filter(e -> isExpense(e.transaction()))
                                 .collect(Collectors.groupingBy(
-                                                TransactionDTO::getCategory,
+                                                e -> e.transaction().getCategory(),
                                                 Collectors.reducing(BigDecimal.ZERO,
-                                                                t -> BigDecimal.valueOf(t.getAmount()),
+                                                                FinanceService.MonthEntry::counted,
                                                                 BigDecimal::add)));
 
                 // The user's persisted budget and what it covers (falls back to 20 000 / ALL)
@@ -478,22 +477,13 @@ public class DashboardService {
 
                 // Under a FLEX budget, fixed costs (rent, recurring bills) are tracked but not
                 // measured against the budget — same predicate as lib/finance-ledger.ts.
-                BigDecimal budgetedSpent = transactions.stream()
-                                .filter(DashboardService::isExpense)
-                                .filter(t -> MoneyFlow.countsTowardBudget(settings.scope(), t.getCategory(),
-                                                t.getSubscriptionId(), t.getGoalId(), fixedLower))
-                                .map(t -> BigDecimal.valueOf(t.getAmount()))
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                BigDecimal fixedSpent = transactions.stream()
-                                .filter(DashboardService::isExpense)
-                                .filter(t -> MoneyFlow.isFixed(t.getCategory(), t.getSubscriptionId(), fixedLower))
-                                .map(t -> BigDecimal.valueOf(t.getAmount()))
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                BigDecimal transferredOut = transactions.stream()
-                                .filter(t -> MoneyFlow.isTransfer(t.getType())
-                                                && !MoneyFlow.IN.equalsIgnoreCase(t.getDirection()))
-                                .map(t -> BigDecimal.valueOf(t.getAmount()))
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal budgetedSpent = sumCounted(entries, t -> isExpense(t)
+                                && MoneyFlow.countsTowardBudget(settings.scope(), t.getCategory(),
+                                                t.getSubscriptionId(), t.getGoalId(), t.getCoversMonths(), fixedLower));
+                BigDecimal fixedSpent = sumCounted(entries, t -> isExpense(t)
+                                && MoneyFlow.isFixed(t.getCategory(), t.getSubscriptionId(), t.getCoversMonths(), fixedLower));
+                BigDecimal transferredOut = sumCounted(entries, t -> MoneyFlow.isTransfer(t.getType())
+                                && !MoneyFlow.IN.equalsIgnoreCase(t.getDirection()));
 
                 // Build response
                 Map<String, Object> response = new LinkedHashMap<>();
@@ -513,7 +503,7 @@ public class DashboardService {
                                 .collect(Collectors.toMap(
                                                 Map.Entry::getKey,
                                                 e -> e.getValue().doubleValue())));
-                response.put("transactionCount", transactions.size());
+                response.put("transactionCount", entries.stream().filter(e -> !e.carried()).count());
 
                 return response;
         }

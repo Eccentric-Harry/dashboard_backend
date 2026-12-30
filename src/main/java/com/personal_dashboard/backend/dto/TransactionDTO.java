@@ -30,5 +30,8 @@ public class TransactionDTO {
     /** Savings goal this row sets aside for, takes out of, or was bought from, if any. */
     private String goalId;
 
+    /** Months this expense is spread over, the payment month included; null reads as 1. */
+    private Integer coversMonths;
+
     private String date;
 }

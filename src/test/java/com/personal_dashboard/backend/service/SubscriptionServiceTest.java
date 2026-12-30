@@ -130,4 +130,53 @@ class SubscriptionServiceTest {
         assertEquals(50.0, SubscriptionService.monthlyCost(new BigDecimal("300"), "MONTH", 6));
         assertEquals(434.82, SubscriptionService.monthlyCost(new BigDecimal("100"), "WEEK", 1), 0.01);
     }
+
+    @Test
+    void payingAYearlyBillStampsTheTwelveMonthsItCovers() {
+        jio.setIntervalUnit("YEAR");
+        jio.setIntervalCount(1);
+        when(repository.findById("s1")).thenReturn(Optional.of(jio));
+        when(financeService.createTransaction(any())).thenReturn(TransactionDTO.builder().id("tx").build());
+
+        service.pay("s1", null);
+
+        ArgumentCaptor<TransactionRequest> captor = ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(financeService).createTransaction(captor.capture());
+        assertEquals(12, captor.getValue().getCoversMonths());
+        assertEquals(new BigDecimal("349"), captor.getValue().getAmount(), "the ledger keeps what was paid");
+    }
+
+    @Test
+    void payingAMonthlyBillIsNotSpread() {
+        when(repository.findById("s1")).thenReturn(Optional.of(jio));
+        when(financeService.createTransaction(any())).thenReturn(TransactionDTO.builder().id("tx").build());
+
+        service.pay("s1", null);
+
+        ArgumentCaptor<TransactionRequest> captor = ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(financeService).createTransaction(captor.capture());
+        assertNull(captor.getValue().getCoversMonths());
+    }
+
+    @Test
+    void correctingABillToYearlySpreadsItsPastPayment() {
+        when(repository.findById("s1")).thenReturn(Optional.of(jio));
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.update("s1", SubscriptionRequest.builder().name("Jio").cost(new BigDecimal("3599"))
+                .intervalUnit("YEAR").intervalCount(1).build());
+
+        verify(financeService).spreadPastPayments(argThat(b -> "YEAR".equals(b.getIntervalUnit())));
+    }
+
+    @Test
+    void cannotPayOrDeleteSomeoneElsesBill() {
+        jio.setUserId("someone-else");
+        when(repository.findById("s1")).thenReturn(Optional.of(jio));
+
+        assertThrows(IllegalArgumentException.class, () -> service.pay("s1", null));
+        assertThrows(IllegalArgumentException.class, () -> service.delete("s1"));
+        verifyNoInteractions(financeService);
+        verify(repository, never()).delete(any());
+    }
 }

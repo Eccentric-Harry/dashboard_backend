@@ -43,6 +43,14 @@ public class TransactionRequest {
     @Size(max = 64, message = "goalId is too long")
     private String goalId;
 
+    /**
+     * Months this expense covers, starting with the one it was paid in (12 for a yearly plan).
+     * Ignored for income, transfers and savings-goal purchases. Omitting it on update keeps it.
+     */
+    @Min(value = 1, message = "coversMonths must be at least 1")
+    @Max(value = 24, message = "coversMonths must be at most 24")
+    private Integer coversMonths;
+
     @NotBlank(message = "Date is required")
     @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Date must be in format YYYY-MM-DD")
     private String date;

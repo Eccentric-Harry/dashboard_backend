@@ -66,6 +66,8 @@ public class SubscriptionService {
         Subscription subscription = findOwned(id);
         apply(subscription, request);
         Subscription saved = subscriptionRepository.save(subscription);
+        // Correcting a bill to "yearly" also spreads the payment already logged for it.
+        financeService.spreadPastPayments(saved);
         log.info("Updated subscription {} '{}' (cost={}, every {} {})", id, saved.getName(),
                 saved.getCost(), saved.getIntervalCount(), saved.getIntervalUnit());
         return toDto(saved);
@@ -81,6 +83,9 @@ public class SubscriptionService {
      * Logs one payment as an Expense linked to the bill. The row is filed under the bill's
      * own category — the old client-side "Pay" guessed "Bills & Utilities" / "Entertainment",
      * which minted a duplicate category the transaction picker didn't even offer.
+     *
+     * <p>A bill that pays for several months stamps how many onto the payment, so each of them
+     * counts its share — and keeps doing so if the bill is later edited or cancelled.
      */
     public TransactionDTO pay(String id, SubscriptionPaymentRequest request) {
         Subscription subscription = findOwned(id);
@@ -90,6 +95,7 @@ public class SubscriptionService {
         String date = request != null && request.getDate() != null
                 ? request.getDate()
                 : LocalDate.now(ZONE).format(DATE_FORMATTER);
+        int months = MoneyFlow.cycleMonths(subscription.getIntervalUnit(), subscription.getIntervalCount());
         log.info("Recording payment of {} for subscription {} '{}' on {}", amount, id, subscription.getName(), date);
         return financeService.createTransaction(TransactionRequest.builder()
                 .description(subscription.getName())
@@ -98,6 +104,7 @@ public class SubscriptionService {
                 .type(MoneyFlow.EXPENSE)
                 .date(date)
                 .subscriptionId(subscription.getId())
+                .coversMonths(months > 1 ? months : null)
                 .build());
     }
 

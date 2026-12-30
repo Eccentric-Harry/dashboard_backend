@@ -1,6 +1,9 @@
 package com.personal_dashboard.backend.util;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +49,9 @@ public final class MoneyFlow {
      */
     public static final List<String> DEFAULT_FIXED_CATEGORIES = List.of(
             "Rent", "Bills", "Bills & Utilities", "Utilities", "Subscriptions", "Insurance", "EMI");
+
+    /** The longest stretch one payment can be spread over (a two-year plan). */
+    public static final int MAX_COVER_MONTHS = 24;
 
     private MoneyFlow() {
     }
@@ -93,9 +99,68 @@ public final class MoneyFlow {
                 .collect(Collectors.toSet());
     }
 
-    /** A fixed cost: in a fixed category, or paid against a recurring bill. */
-    public static boolean isFixed(String category, String subscriptionId, Set<String> fixedLower) {
-        if (subscriptionId != null && !subscriptionId.isBlank()) {
+    // ─── Payments that cover several months ───────────────────────────────
+
+    /**
+     * How many months a payment covers, as stored: only spending that isn't a savings-goal
+     * purchase can be spread. {@code null} = never said (one month); an explicit 1 is kept, so
+     * a row the user set to "just this month" is never spread again by the backfill.
+     */
+    public static Integer normalizeCoverage(String type, String goalId, Integer coversMonths) {
+        if (coversMonths == null || !isSpending(type) || isFromSavings(goalId)) {
+            return null;
+        }
+        return Math.clamp(coversMonths, 1, MAX_COVER_MONTHS);
+    }
+
+    /** Whether a payment's cost is shared across more than one month. */
+    public static boolean isSpread(Integer coversMonths) {
+        return coversMonths != null && coversMonths > 1;
+    }
+
+    /** Whole months one cycle of a bill pays for: yearly → 12, quarterly → 3, 28 days → 1. */
+    public static int cycleMonths(String unit, Integer count) {
+        long n = count == null || count < 1 ? 1 : count;
+        long months = switch (unit == null ? "MONTH" : unit) {
+            case "DAY" -> Math.round(n / 30.4375);
+            case "WEEK" -> Math.round(7 * n / 30.4375);
+            case "YEAR" -> 12 * n;
+            default -> n;
+        };
+        return (int) Math.clamp(months, 1L, MAX_COVER_MONTHS);
+    }
+
+    /**
+     * What a spending row costs {@code month}. A yearly plan paid in December counts a twelfth
+     * in December and in each of the eleven months after it, so the month it was paid isn't
+     * blamed for the whole year. Shares are equal to the paisa; the payment month carries the
+     * rounding remainder, so they always add back up to the amount paid. The balance is never
+     * spread — the money left on the day. Keep identical to
+     * {@code lib/finance-ledger.ts#monthShares}.
+     */
+    public static BigDecimal shareIn(BigDecimal amount, Integer coversMonths, YearMonth paidIn, YearMonth month) {
+        if (amount == null) {
+            return BigDecimal.ZERO;
+        }
+        int months = isSpread(coversMonths) ? coversMonths : 1;
+        long index = ChronoUnit.MONTHS.between(paidIn, month);
+        if (index < 0 || index >= months) {
+            return BigDecimal.ZERO;
+        }
+        if (months == 1) {
+            return amount;
+        }
+        BigDecimal share = amount.divide(BigDecimal.valueOf(months), 2, RoundingMode.DOWN);
+        return index > 0 ? share : amount.subtract(share.multiply(BigDecimal.valueOf(months - 1L)));
+    }
+
+    /**
+     * A fixed cost: in a fixed category, paid against a recurring bill, or paid up front for
+     * several months (a commitment, however it's filed).
+     */
+    public static boolean isFixed(String category, String subscriptionId, Integer coversMonths,
+            Set<String> fixedLower) {
+        if (isSpread(coversMonths) || (subscriptionId != null && !subscriptionId.isBlank())) {
             return true;
         }
         return category != null && fixedLower.contains(category.trim().toLowerCase(Locale.ROOT));
@@ -115,10 +180,10 @@ public final class MoneyFlow {
      * identical to {@code lib/finance-ledger.ts#countsTowardBudget}.
      */
     public static boolean countsTowardBudget(String scope, String category, String subscriptionId, String goalId,
-            Set<String> fixedLower) {
+            Integer coversMonths, Set<String> fixedLower) {
         if (isFromSavings(goalId)) {
             return false;
         }
-        return !SCOPE_FLEX.equals(normalizeScope(scope)) || !isFixed(category, subscriptionId, fixedLower);
+        return !SCOPE_FLEX.equals(normalizeScope(scope)) || !isFixed(category, subscriptionId, coversMonths, fixedLower);
     }
 }

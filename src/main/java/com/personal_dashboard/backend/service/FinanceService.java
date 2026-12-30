@@ -11,6 +11,7 @@ import com.personal_dashboard.backend.model.DailyFinancialLog;
 import com.personal_dashboard.backend.model.FinanceAccount;
 import com.personal_dashboard.backend.model.FinancialTotals;
 import com.personal_dashboard.backend.model.FinancialTransaction;
+import com.personal_dashboard.backend.model.Subscription;
 import com.personal_dashboard.backend.repository.DailyFinancialLogRepository;
 import com.personal_dashboard.backend.repository.FinanceAccountRepository;
 import com.personal_dashboard.backend.security.UserContext;
@@ -24,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -31,6 +33,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -84,16 +87,34 @@ public class FinanceService {
         return out;
     }
 
-    /** Flattens logs in a dateString range (e.g. "2026-07-01" to "2026-07-31"). Reliable alternative to Instant-based range which can miss documents with null/mismatched date fields. */
-    public List<TransactionDTO> getTransactionsByDateStringRange(String startDateString, String endDateString) {
+    /** One ledger row as a month sees it: {@code counted} is the part of it that month pays for. */
+    public record MonthEntry(TransactionDTO transaction, BigDecimal counted, boolean carried) {
+    }
+
+    /**
+     * Everything that counts in a month: the rows logged in it, plus this month's share of
+     * earlier payments that cover it ({@code carried} — last March's yearly plan). Sum
+     * {@code counted} for spending; skip carried rows when listing what actually happened.
+     */
+    public List<MonthEntry> getMonthEntries(YearMonth month) {
         String userId = UserContext.getRequiredUserId();
-        List<DailyFinancialLog> logs = dailyFinancialLogRepository
-                .findByUserIdAndDateStringBetween(userId, startDateString, endDateString);
-        List<TransactionDTO> out = new ArrayList<>();
+        List<DailyFinancialLog> logs = dailyFinancialLogRepository.findByUserIdAndDateStringBetween(userId,
+                month.minusMonths(MoneyFlow.MAX_COVER_MONTHS - 1L).atDay(1).format(DATE_FORMATTER),
+                month.atEndOfMonth().format(DATE_FORMATTER));
+        List<MonthEntry> out = new ArrayList<>();
         for (DailyFinancialLog dailyLog : logs) {
             if (dailyLog.getTransactions() == null) continue;
+            YearMonth paidIn = YearMonth.from(LocalDate.parse(dailyLog.getDateString(), DATE_FORMATTER));
+            boolean carried = paidIn.isBefore(month);
             dailyLog.getTransactions().forEach((category, txs) -> {
-                if (txs != null) txs.forEach(tx -> out.add(toDto(tx, category)));
+                if (txs == null) return;
+                for (FinancialTransaction tx : txs) {
+                    // Normalised on read too: a row retyped to a transfer in bulk stops being spread.
+                    Integer covers = MoneyFlow.normalizeCoverage(tx.getType(), tx.getGoalId(), tx.getCoversMonths());
+                    BigDecimal counted = MoneyFlow.shareIn(tx.getAmount(), covers, paidIn, month);
+                    if (carried && counted.signum() == 0) continue;
+                    out.add(new MonthEntry(toDto(tx, category), counted, carried));
+                }
             });
         }
         return out;
@@ -250,6 +271,8 @@ public class FinanceService {
                 .direction(MoneyFlow.normalizeDirection(request.getType(), request.getDirection()))
                 .subscriptionId(blankToNull(request.getSubscriptionId()))
                 .goalId(blankToNull(request.getGoalId()))
+                .coversMonths(MoneyFlow.normalizeCoverage(
+                        request.getType(), request.getGoalId(), request.getCoversMonths()))
                 .timestamp(timestamp)
                 .build();
 
@@ -276,6 +299,9 @@ public class FinanceService {
                 ? blankToNull(request.getSubscriptionId())
                 : oldTx.getSubscriptionId();
         String goalId = request.getGoalId() != null ? blankToNull(request.getGoalId()) : oldTx.getGoalId();
+        Integer coversMonths = request.getCoversMonths() != null
+                ? request.getCoversMonths()
+                : oldTx.getCoversMonths();
         FinancialTransaction tx = FinancialTransaction.builder()
                 .id(id) // keep the stable id across edits
                 .description(request.getDescription())
@@ -284,6 +310,7 @@ public class FinanceService {
                 .direction(MoneyFlow.normalizeDirection(request.getType(), request.getDirection()))
                 .subscriptionId(subscriptionId)
                 .goalId(goalId)
+                .coversMonths(MoneyFlow.normalizeCoverage(request.getType(), goalId, coversMonths))
                 .timestamp(timestamp)
                 .build();
 
@@ -366,6 +393,63 @@ public class FinanceService {
                 .updated(updated)
                 .balanceDelta(balanceDelta.doubleValue())
                 .build();
+    }
+
+    /**
+     * Spreads payments already logged for a multi-month bill that never said how long they
+     * cover — logged before {@code coversMonths} existed, or while the bill was still set to
+     * monthly. Matches the way the client does ({@code finance-recurring.ts#paymentsFor}):
+     * linked rows, or unlinked spending that names the bill. Only amounts in the region of the
+     * bill's price qualify, so ₹199 monthly payments made before switching to a ₹1,499 yearly
+     * plan stay monthly. Never touches a row that already has a value; totals and balance
+     * don't change.
+     *
+     * @return how many payments were updated
+     */
+    public int spreadPastPayments(Subscription bill) {
+        int months = MoneyFlow.cycleMonths(bill.getIntervalUnit(), bill.getIntervalCount());
+        if (months < 2 || bill.getCost() == null || bill.getCost().signum() <= 0) {
+            return 0;
+        }
+        int updated = 0;
+        for (DailyFinancialLog dailyLog : dailyFinancialLogRepository.findByUserId(UserContext.getRequiredUserId())) {
+            if (dailyLog.getTransactions() == null) continue;
+            int inDay = 0;
+            for (List<FinancialTransaction> txs : dailyLog.getTransactions().values()) {
+                if (txs == null) continue;
+                for (FinancialTransaction tx : txs) {
+                    if (!isPaymentToSpread(tx, bill)) continue;
+                    tx.setCoversMonths(months);
+                    inDay++;
+                }
+            }
+            if (inDay > 0) {
+                dailyFinancialLogRepository.save(dailyLog);
+                updated += inDay;
+            }
+        }
+        if (updated > 0) {
+            log.info("Spread {} past payment(s) of subscription {} over {} months", updated, bill.getId(), months);
+        }
+        return updated;
+    }
+
+    private static boolean isPaymentToSpread(FinancialTransaction tx, Subscription bill) {
+        if (tx.getCoversMonths() != null || tx.getAmount() == null
+                || !MoneyFlow.isSpending(tx.getType()) || MoneyFlow.isFromSavings(tx.getGoalId())) {
+            return false;
+        }
+        BigDecimal two = BigDecimal.valueOf(2);
+        if (tx.getAmount().multiply(two).compareTo(bill.getCost()) < 0
+                || tx.getAmount().compareTo(bill.getCost().multiply(two)) > 0) {
+            return false;
+        }
+        if (blankToNull(tx.getSubscriptionId()) != null) {
+            return tx.getSubscriptionId().equals(bill.getId());
+        }
+        String name = bill.getName() == null ? "" : bill.getName().trim().toLowerCase(Locale.ROOT);
+        return name.length() >= 3 && tx.getDescription() != null
+                && tx.getDescription().toLowerCase(Locale.ROOT).contains(name);
     }
 
     // ─── Internal helpers ─────────────────────────────────────────────────
@@ -542,6 +626,7 @@ public class FinanceService {
                 .direction(tx.getDirection())
                 .subscriptionId(tx.getSubscriptionId())
                 .goalId(tx.getGoalId())
+                .coversMonths(tx.getCoversMonths())
                 .date(tx.getTimestamp() != null ? tx.getTimestamp().toString() : Instant.EPOCH.toString())
                 .build();
     }
