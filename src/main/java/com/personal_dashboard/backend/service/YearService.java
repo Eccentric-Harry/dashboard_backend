@@ -3,7 +3,9 @@ package com.personal_dashboard.backend.service;
 import com.personal_dashboard.backend.dto.YearStateResponse;
 import com.personal_dashboard.backend.dto.YearStateResponse.ProgramGlance;
 import com.personal_dashboard.backend.dto.YearStateResponse.Run;
+import com.personal_dashboard.backend.dto.request.CalendarItemRequest;
 import com.personal_dashboard.backend.dto.request.PhraseRequest;
+import com.personal_dashboard.backend.dto.request.PromiseRequest;
 import com.personal_dashboard.backend.dto.request.RaceRequest;
 import com.personal_dashboard.backend.dto.request.YearMomentRequest;
 import com.personal_dashboard.backend.dto.request.YearPlanRequest;
@@ -15,16 +17,21 @@ import com.personal_dashboard.backend.model.StravaActivity;
 import com.personal_dashboard.backend.model.YearKit;
 import com.personal_dashboard.backend.model.YearMoment;
 import com.personal_dashboard.backend.model.YearPlan;
+import com.personal_dashboard.backend.model.YearPromise;
+import com.personal_dashboard.backend.model.Connection;
+import com.personal_dashboard.backend.repository.ConnectionRepository;
 import com.personal_dashboard.backend.repository.ProgramRepository;
 import com.personal_dashboard.backend.repository.RaceRepository;
 import com.personal_dashboard.backend.repository.StravaActivityRepository;
 import com.personal_dashboard.backend.repository.YearKitRepository;
 import com.personal_dashboard.backend.repository.YearMomentRepository;
 import com.personal_dashboard.backend.repository.YearPlanRepository;
+import com.personal_dashboard.backend.repository.YearPromiseRepository;
 import com.personal_dashboard.backend.security.UserContext;
 import com.personal_dashboard.backend.util.ParallelReads;
 import com.personal_dashboard.backend.util.YearRules;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -33,8 +40,11 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,6 +63,7 @@ import java.util.regex.Pattern;
  *
  * <p>It returns facts, never a verdict. A day with nothing on it is unknown, not missed.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class YearService {
@@ -61,6 +72,8 @@ public class YearService {
     static final int MAX_CUSTOM_PHRASES = 300;
     static final int SIGNAL_DAYS = 35;
     static final int RUN_DAYS = 60;
+    static final int PROMISE_WEEKS = 8;
+    private static final int REMINDER_MINUTES = 30;
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final Pattern KEY = Pattern.compile("^[a-z0-9-]{1,40}$");
     private static final Set<String> RUN_SPORTS = Set.of("run", "trailrun", "virtualrun");
@@ -69,8 +82,11 @@ public class YearService {
     private final RaceRepository raceRepository;
     private final YearMomentRepository momentRepository;
     private final YearKitRepository kitRepository;
+    private final YearPromiseRepository promiseRepository;
     private final ProgramRepository programRepository;
     private final StravaActivityRepository stravaActivityRepository;
+    private final CalendarItemService calendarItemService;
+    private final ConnectionRepository connectionRepository;
     private final MongoTemplate mongoTemplate;
 
     // ── Read ────────────────────────────────────────────────────────────
@@ -86,6 +102,8 @@ public class YearService {
         var racesRead = ParallelReads.fork(() -> raceRepository.findByUserIdOrderByDateAsc(userId));
         var momentsRead = ParallelReads.fork(() -> momentRepository.findByUserIdSince(userId, today.minusYears(1)));
         var kitRead = ParallelReads.fork(() -> kitRepository.findByUserId(userId).orElseGet(YearKit::new));
+        var promisesRead = ParallelReads.fork(() -> promiseRepository.findByUserIdAndWeekStartGreaterThanEqualOrderByWeekStartAsc(
+                userId, monday(today).minusWeeks(PROMISE_WEEKS - 1L).toString()));
         var programRead = ParallelReads.fork(() -> programRepository.findFirstByUserIdAndStatusOrderByStartDateDesc(userId, "ACTIVE").orElse(null));
         // Spring Data's Between is exclusive; widened by a day and filtered below.
         var activitiesRead = ParallelReads.fork(() -> stravaActivityRepository.findByUserIdAndDateBetween(userId, runsFrom.minusDays(1), today.plusDays(1)));
@@ -93,24 +111,29 @@ public class YearService {
         var foodRead = ParallelReads.fork(() -> foodDays(userId, signalsFrom, today));
         var calmRead = ParallelReads.fork(() -> calmDays(userId, signalsFrom, today));
 
+        var duolingoRead = ParallelReads.fork(() -> connectionRepository.findByUserIdAndProvider(userId, Connection.DUOLINGO)
+                .map(Connection::practisedDays).orElse(List.of()));
+
         Set<String> health = new TreeSet<>();
         List<Run> runs = new ArrayList<>();
         for (StravaActivity a : ParallelReads.join(activitiesRead)) {
             if (a.getDate() == null || a.getDate().isBefore(runsFrom) || a.getDate().isAfter(today)) continue;
             if (!a.getDate().isBefore(signalsFrom)) health.add(a.getDate().toString());
             String sport = a.getSportType() == null ? "" : a.getSportType().toLowerCase().replace(" ", "");
-            if (RUN_SPORTS.contains(sport)) addRun(runs, a.getDate(), a.getDistanceKm());
+            if (RUN_SPORTS.contains(sport)) addRun(runs, a.getDate(), a.getDistanceKm(), a.getMovingTimeMinutes());
         }
         for (ProgramLog log : ParallelReads.join(trainingRead)) {
             if (log.getDate() == null || "REST".equals(log.getLevel())) continue;
             if (!log.getDate().isBefore(signalsFrom)) health.add(log.getDate().toString());
-            if ("run".equals(log.getTrack())) addRun(runs, log.getDate(), log.getDistanceKm());
+            if ("run".equals(log.getTrack())) addRun(runs, log.getDate(), log.getDistanceKm(), log.getMinutes() == null ? null : log.getMinutes().doubleValue());
         }
 
         Map<String, List<String>> signals = new LinkedHashMap<>();
         signals.put("health", List.copyOf(health));
         signals.put("calm", ParallelReads.join(calmRead));
         signals.put("food", ParallelReads.join(foodRead));
+        // Spanish practised on Duolingo: the only thing outside /year that feeds this pillar.
+        signals.put("story", ParallelReads.join(duolingoRead).stream().filter(d -> d.compareTo(signalsFrom.toString()) >= 0).toList());
 
         var program = ParallelReads.join(programRead);
         return YearStateResponse.builder()
@@ -119,6 +142,7 @@ public class YearService {
                 .races(ParallelReads.join(racesRead))
                 .moments(ParallelReads.join(momentsRead))
                 .kit(ParallelReads.join(kitRead))
+                .promises(ParallelReads.join(promisesRead))
                 .signals(signals)
                 .runs(runs)
                 .program(program == null || program.getEndDate() == null ? null
@@ -126,8 +150,10 @@ public class YearService {
                 .build();
     }
 
-    private static void addRun(List<Run> runs, LocalDate date, Double km) {
-        if (km != null && km > 0) runs.add(Run.builder().date(date.toString()).km(km).build());
+    private static void addRun(List<Run> runs, LocalDate date, Double km, Double minutes) {
+        if (km == null || km <= 0) return;
+        Integer seconds = minutes == null || minutes <= 0 ? null : (int) Math.round(minutes * 60);
+        runs.add(Run.builder().date(date.toString()).km(km).seconds(seconds).build());
     }
 
     private List<ProgramLog> trainingLogs(String userId, LocalDate from, LocalDate to) {
@@ -188,6 +214,74 @@ public class YearService {
         plan.setStatements(statements);
         plan.setSeasons(seasons);
         return planRepository.save(plan);
+    }
+
+    // ── The week's promise ──────────────────────────────────────────────
+
+    /** Makes this week's promise, or changes it. Days already kept stay kept. */
+    public YearPromise savePromise(PromiseRequest r, LocalDate requested) {
+        String userId = UserContext.getRequiredUserId();
+        LocalDate today = clientDay(requested);
+        String week = monday(today).toString();
+        requireFocus(r.getFocus());
+
+        YearPromise promise = promiseRepository.findByUserIdAndWeekStart(userId, week)
+                .orElseGet(() -> YearPromise.builder().userId(userId).weekStart(week).madeOn(today.toString()).build());
+        promise.setFocus(r.getFocus());
+        promise.setCue(r.getCue().trim());
+        promise.setAction(r.getAction().trim());
+        promise.setSmall(r.getSmall().trim());
+        promise.setDays(r.getDays().stream().distinct().sorted().toList());
+        promise.setRemindAt(clean(r.getRemindAt()));
+        // Saved before the calendar is touched, so a lost race for the week can't leave stray reminders.
+        promise = promiseRepository.save(promise);
+        syncReminders(promise, today);
+        return promiseRepository.save(promise);
+    }
+
+    /** Kept today. Atomic, so two taps from two devices can't undo each other's days. */
+    public YearPromise keepPromise(String size, LocalDate requested) {
+        LocalDate today = clientDay(requested);
+        Query mine = new Query(Criteria.where("userId").is(UserContext.getRequiredUserId())
+                .and("weekStart").is(monday(today).toString()));
+        String day = "kept." + today;
+        YearPromise saved = mongoTemplate.findAndModify(mine,
+                size == null ? new Update().unset(day) : new Update().set(day, size),
+                FindAndModifyOptions.options().returnNew(true), YearPromise.class);
+        if (saved == null) throw new IllegalArgumentException("There's no promise for this week yet");
+        return saved;
+    }
+
+    /**
+     * Puts the days left on the calendar as events (never tasks: an unticked task would turn into
+     * overdue debt). The notification planner and Google sync take it from there.
+     */
+    private void syncReminders(YearPromise promise, LocalDate today) {
+        Map<String, String> reminders = new LinkedHashMap<>(promise.getReminders() == null ? Map.of() : promise.getReminders());
+        reminders.entrySet().removeIf(e -> {
+            if (LocalDate.parse(e.getKey()).isBefore(today)) return false;
+            try {
+                calendarItemService.deleteItem(e.getValue());
+            } catch (IllegalArgumentException gone) {
+                log.debug("Reminder {} was already gone", e.getValue());
+            }
+            return true;
+        });
+        if (promise.getRemindAt() != null) {
+            LocalTime start = LocalTime.parse(promise.getRemindAt());
+            LocalTime end = start.isAfter(LocalTime.of(23, 59).minusMinutes(REMINDER_MINUTES))
+                    ? LocalTime.of(23, 59) : start.plusMinutes(REMINDER_MINUTES);
+            LocalDate monday = LocalDate.parse(promise.getWeekStart());
+            for (int day : promise.getDays()) {
+                LocalDate date = monday.plusDays(day - 1L);
+                if (date.isBefore(today) || !end.isAfter(start)) continue;
+                reminders.put(date.toString(), calendarItemService.createItem(CalendarItemRequest.builder()
+                        .title(capitalised(promise.getAction())).date(date.toString())
+                        .startTime(start.toString()).endTime(end.toString()).allDay(false).itemType("EVENT")
+                        .notes("Hard day? " + capitalised(promise.getSmall()) + ". It counts.").build()).getId());
+            }
+        }
+        promise.setReminders(reminders);
     }
 
     // ── Races ───────────────────────────────────────────────────────────
@@ -321,6 +415,14 @@ public class YearService {
     private static LocalDate clientDay(LocalDate requested) {
         LocalDate now = LocalDate.now(ZONE);
         return requested == null || requested.isBefore(now.minusDays(1)) || requested.isAfter(now.plusDays(1)) ? now : requested;
+    }
+
+    private static LocalDate monday(LocalDate day) {
+        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    private static String capitalised(String text) {
+        return text.substring(0, 1).toUpperCase() + text.substring(1);
     }
 
     private static void requirePillar(String pillar) {

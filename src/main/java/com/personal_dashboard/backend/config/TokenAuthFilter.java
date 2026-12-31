@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 @Slf4j
 @Component
@@ -25,6 +26,10 @@ public class TokenAuthFilter extends OncePerRequestFilter {
             "http://localhost:3000,http://localhost:5173,http://localhost:5174,http://127.0.0.1:3000,http://127.0.0.1:5173,https://dashboard-ui-flame-psi.vercel.app,https://harrysdashboard.vercel.app";
 
     private final AuthService authService;
+
+    public static boolean isAllowedOrigin(String origin) {
+        return origin != null && Arrays.asList(ALLOWED_ORIGINS.split(",")).contains(origin);
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -45,6 +50,8 @@ public class TokenAuthFilter extends OncePerRequestFilter {
         // push service itself (the previous endpoint URL).
         if (path.startsWith("/api/v1/auth/")
                 || path.equals("/api/v1/google-calendar/auth/callback")
+                // Strava sends the browser back here; the sealed state says who asked.
+                || path.equals("/api/v1/connections/strava/callback")
                 || path.equals("/api/v1/push/rotate")
                 || path.startsWith("/api/v1/push/actions/")
                 || path.startsWith("/api/webhooks/")) {

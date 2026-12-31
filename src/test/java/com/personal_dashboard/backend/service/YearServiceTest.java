@@ -1,6 +1,8 @@
 package com.personal_dashboard.backend.service;
 
 import com.personal_dashboard.backend.dto.YearStateResponse;
+import com.personal_dashboard.backend.dto.request.CalendarItemRequest;
+import com.personal_dashboard.backend.dto.request.PromiseRequest;
 import com.personal_dashboard.backend.dto.request.RaceRequest;
 import com.personal_dashboard.backend.dto.request.YearMomentRequest;
 import com.personal_dashboard.backend.dto.request.YearPlanRequest;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -35,10 +38,13 @@ class YearServiceTest {
     private final RaceRepository races = mock(RaceRepository.class);
     private final YearMomentRepository moments = mock(YearMomentRepository.class);
     private final YearKitRepository kits = mock(YearKitRepository.class);
+    private final YearPromiseRepository promises = mock(YearPromiseRepository.class);
+    private final CalendarItemService calendar = mock(CalendarItemService.class);
     private final ProgramRepository programs = mock(ProgramRepository.class);
     private final StravaActivityRepository strava = mock(StravaActivityRepository.class);
+    private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final MongoTemplate mongo = mock(MongoTemplate.class);
-    private final YearService service = new YearService(plans, races, moments, kits, programs, strava, mongo);
+    private final YearService service = new YearService(plans, races, moments, kits, promises, programs, strava, calendar, connections, mongo);
 
     @BeforeEach
     void bindUser() {
@@ -46,6 +52,7 @@ class YearServiceTest {
         when(plans.save(any())).thenAnswer(i -> i.getArgument(0));
         when(races.save(any())).thenAnswer(i -> i.getArgument(0));
         when(moments.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(promises.save(any())).thenAnswer(i -> i.getArgument(0));
         when(plans.findFirstByUserIdAndYear(eq(ME), anyInt())).thenReturn(Optional.empty());
     }
 
@@ -64,8 +71,12 @@ class YearServiceTest {
                 ProgramLog.builder().track("lift").level("MIN").date(today).build(),
                 ProgramLog.builder().track("run").level("REST").date(today.minusDays(1)).build()));
 
+        when(connections.findByUserIdAndProvider(ME, Connection.DUOLINGO)).thenReturn(Optional.of(Connection.builder()
+                .xpByDay(Map.of(today.minusDays(1).toString(), 30, today.minusDays(60).toString(), 10)).build()));
+
         YearStateResponse state = service.getState(today);
 
+        assertEquals(List.of(today.minusDays(1).toString()), state.getSignals().get("story"));
         assertNull(state.getPlan());
         assertEquals(List.of(today.minusDays(3).toString(), today.minusDays(2).toString(), today.toString()),
                 state.getSignals().get("health"), "a rest day is not evidence, and 50 days ago is outside the window");
@@ -126,5 +137,55 @@ class YearServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.saveStory("a.b", "x"));
         assertThrows(IllegalArgumentException.class, () -> service.reviewPhrase("$set", "GOT", today));
         verifyNoInteractions(mongo);
+    }
+
+    private final LocalDate monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+
+    private PromiseRequest promise(String remindAt) {
+        return PromiseRequest.builder().focus("run").cue(" I finish work ").action("run 20 easy minutes").small("walk ten minutes")
+                .days(List.of(7, today.getDayOfWeek().getValue(), 7)).remindAt(remindAt).build();
+    }
+
+    @Test
+    void aPromiseWithoutAReminderNeverTouchesTheCalendar() {
+        YearPromise saved = service.savePromise(promise(""), today);
+
+        assertEquals(monday.toString(), saved.getWeekStart());
+        assertEquals("I finish work", saved.getCue());
+        assertEquals(today.toString(), saved.getMadeOn());
+        assertEquals(saved.getDays().stream().distinct().sorted().toList(), saved.getDays());
+        assertNull(saved.getRemindAt());
+        verifyNoInteractions(calendar);
+    }
+
+    @Test
+    void remindersReplaceTheDaysLeftAndLeaveThePastAlone() {
+        String past = monday.minusDays(1).toString();
+        when(promises.findByUserIdAndWeekStart(ME, monday.toString())).thenReturn(Optional.of(YearPromise.builder()
+                .id("p").userId(ME).weekStart(monday.toString()).kept(Map.of(today.toString(), "SMALL"))
+                .reminders(Map.of(past, "old", today.toString(), "stale")).build()));
+        doThrow(new IllegalArgumentException("gone")).when(calendar).deleteItem("stale");
+        when(calendar.createItem(any())).thenAnswer(i -> DailyTask.builder().id("new-" + ((CalendarItemRequest) i.getArgument(0)).getDate()).build());
+
+        YearPromise saved = service.savePromise(promise("23:50"), today);
+
+        verify(calendar, never()).deleteItem("old");
+        assertEquals("old", saved.getReminders().get(past));
+        assertEquals("new-" + today, saved.getReminders().get(today.toString()));
+        assertEquals("SMALL", saved.getKept().get(today.toString()), "changing the plan keeps what was done");
+        verify(calendar, atLeastOnce()).createItem(argThat(r -> "EVENT".equals(r.getItemType()) && "23:59".equals(r.getEndTime())));
+    }
+
+    @Test
+    void keepingNeedsAPromise() {
+        assertThrows(IllegalArgumentException.class, () -> service.keepPromise("FULL", today));
+    }
+
+    @Test
+    void anUnknownFocusIsRefusedBeforeAnythingIsSaved() {
+        PromiseRequest r = promise("");
+        r.setFocus("gym");
+        assertThrows(IllegalArgumentException.class, () -> service.savePromise(r, today));
+        verify(promises, never()).save(any());
     }
 }

@@ -2,7 +2,9 @@ package com.personal_dashboard.backend.config;
 
 import com.personal_dashboard.backend.model.AuthToken;
 import com.personal_dashboard.backend.model.CalendarSyncMapping;
+import com.personal_dashboard.backend.model.Connection;
 import com.personal_dashboard.backend.model.DailyTask;
+import com.personal_dashboard.backend.model.StravaActivity;
 import com.personal_dashboard.backend.model.Goal;
 import com.personal_dashboard.backend.model.GoalCamp;
 import com.personal_dashboard.backend.model.GoalCheckIn;
@@ -26,6 +28,7 @@ import com.personal_dashboard.backend.model.Race;
 import com.personal_dashboard.backend.model.YearKit;
 import com.personal_dashboard.backend.model.YearMoment;
 import com.personal_dashboard.backend.model.YearPlan;
+import com.personal_dashboard.backend.model.YearPromise;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -87,7 +90,7 @@ import java.time.Duration;
  *   <li>{@code shopping_memory.userId} <em>unique</em> — one memory per user, created by the first add.</li>
  *   <li>{@code wishlist_items.userId} — every Wishlist load reads the user's wishes.</li>
  *   <li>{@code year_plans (userId, year)}, {@code races / year_moments (userId, date)} and
- *       {@code year_kits.userId} <em>unique</em> — the /year route's one read per visit.</li>
+ *       {@code year_kits.userId}, {@code year_promises (userId, weekStart)} <em>unique</em> — the /year route's one read per visit.</li>
  *   <li>{@code push_subscriptions.endpoint} <em>unique</em> — an endpoint identifies one device,
  *       so this is what stops two tabs subscribing at once from creating two rows and pushing
  *       the same alert twice. The uniqueness is the mechanism, not a nicety.</li>
@@ -140,7 +143,11 @@ public class MongoIndexInitializer {
         ensure(YearPlan.class, new Index().on("userId", Sort.Direction.ASC).on("year", Sort.Direction.ASC).named("user_year_idx"));
         ensure(Race.class, new Index().on("userId", Sort.Direction.ASC).on("date", Sort.Direction.ASC).named("user_date_idx"));
         ensure(YearMoment.class, new Index().on("userId", Sort.Direction.ASC).on("date", Sort.Direction.ASC).named("user_date_idx"));
+        ensure(YearPromise.class, new Index().on("userId", Sort.Direction.ASC).on("weekStart", Sort.Direction.ASC).unique().named("user_week_unique"));
         ensure(YearKit.class, new Index().on("userId", Sort.Direction.ASC).unique().named("user_unique"));
+        ensure(Connection.class, new Index().on("userId", Sort.Direction.ASC).on("provider", Sort.Direction.ASC).unique().named("user_provider_unique"));
+        ensure(StravaActivity.class, new Index().on("userId", Sort.Direction.ASC).on("date", Sort.Direction.DESC).named("user_date_idx"));
+        ensure(StravaActivity.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(Duration.ZERO).named("expiresAt_ttl"));
         ensure(PushSubscription.class, new Index().on("endpoint", Sort.Direction.ASC).unique().named("endpoint_unique"));
         ensure(PushSubscription.class, new Index().on("userId", Sort.Direction.ASC).on("active", Sort.Direction.ASC).named("user_active_idx"));
         ensure(ScheduledNotification.class, new Index().on("status", Sort.Direction.ASC).on("fireAt", Sort.Direction.ASC).on("nextAttemptAt", Sort.Direction.ASC).named("status_fire_attempt_idx"));

@@ -41,6 +41,15 @@ public class StravaActivity implements UserOwnedDocument {
     private java.time.Instant startTime;
     private String activityUrl;
 
+    /** Strava's own id, set only on rows the Strava connection copied in. */
+    private Long stravaId;
+
+    /**
+     * Set only on copied rows. Strava's API terms allow keeping a copy for seven days, so each
+     * sync pushes this out and a TTL index drops whatever Strava stopped confirming.
+     */
+    private Instant expiresAt;
+
     @CreatedDate
     private Instant createdAt;
 

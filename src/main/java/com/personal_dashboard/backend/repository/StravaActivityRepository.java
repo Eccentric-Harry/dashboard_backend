@@ -23,6 +23,8 @@ public interface StravaActivityRepository extends MongoRepository<StravaActivity
 
     List<StravaActivity> findByUserIdAndSportType(String userId, String sportType);
 
+    long deleteByUserIdAndStravaIdNotNull(String userId);
+
     Optional<StravaActivity> findByStravaEmbedId(String stravaEmbedId);
 
     Optional<StravaActivity> findByUserIdAndStravaEmbedId(String userId, String stravaEmbedId);

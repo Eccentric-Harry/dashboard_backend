@@ -4,6 +4,7 @@ import com.personal_dashboard.backend.model.Race;
 import com.personal_dashboard.backend.model.YearKit;
 import com.personal_dashboard.backend.model.YearMoment;
 import com.personal_dashboard.backend.model.YearPlan;
+import com.personal_dashboard.backend.model.YearPromise;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -33,6 +34,9 @@ public class YearStateResponse {
 
     private YearKit kit;
 
+    /** The last eight weeks' promises, oldest first. */
+    private List<YearPromise> promises;
+
     /** Pillar → days (yyyy-MM-dd) another part of Life OS recorded something for it, last five weeks. */
     private Map<String, List<String>> signals;
 
@@ -49,6 +53,8 @@ public class YearStateResponse {
     public static class Run {
         private String date;
         private double km;
+        /** Moving time; null when it wasn't recorded. */
+        private Integer seconds;
     }
 
     @Data

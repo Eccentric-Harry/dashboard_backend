@@ -3,8 +3,10 @@ package com.personal_dashboard.backend.controller;
 import com.personal_dashboard.backend.dto.ApiMeta;
 import com.personal_dashboard.backend.dto.ApiResponse;
 import com.personal_dashboard.backend.dto.YearStateResponse;
+import com.personal_dashboard.backend.dto.request.KeepPromiseRequest;
 import com.personal_dashboard.backend.dto.request.PhraseRequest;
 import com.personal_dashboard.backend.dto.request.PhraseReviewRequest;
+import com.personal_dashboard.backend.dto.request.PromiseRequest;
 import com.personal_dashboard.backend.dto.request.RaceRequest;
 import com.personal_dashboard.backend.dto.request.StoryRequest;
 import com.personal_dashboard.backend.dto.request.YearMomentRequest;
@@ -13,6 +15,7 @@ import com.personal_dashboard.backend.model.Race;
 import com.personal_dashboard.backend.model.YearKit;
 import com.personal_dashboard.backend.model.YearMoment;
 import com.personal_dashboard.backend.model.YearPlan;
+import com.personal_dashboard.backend.model.YearPromise;
 import com.personal_dashboard.backend.service.YearService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -47,6 +50,22 @@ public class YearController {
             @Valid @RequestBody YearPlanRequest request,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate today) {
         return ResponseEntity.ok(wrap(yearService.savePlan(request, today)));
+    }
+
+    @PutMapping("/promise")
+    @Operation(summary = "Make or change this week's promise", description = "One if-then plan a week; remindAt puts the days left on the calendar")
+    public ResponseEntity<ApiResponse<YearPromise>> savePromise(
+            @Valid @RequestBody PromiseRequest request,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate today) {
+        return ResponseEntity.ok(wrap(yearService.savePromise(request, today)));
+    }
+
+    @PostMapping("/promise/keep")
+    @Operation(summary = "Kept it today, in full or the small version (null takes it back)")
+    public ResponseEntity<ApiResponse<YearPromise>> keepPromise(
+            @Valid @RequestBody KeepPromiseRequest request,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate today) {
+        return ResponseEntity.ok(wrap(yearService.keepPromise(request.getSize(), today)));
     }
 
     @PostMapping("/races")
