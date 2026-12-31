@@ -35,8 +35,8 @@ public class DuolingoClient {
         this.http = http;
     }
 
-    /** {@code spanishXp} is null without a Spanish course; {@code lastDay} is the streak's latest day, when there is one. */
-    public record Profile(String username, int streak, long totalXp, Long spanishXp, LocalDate lastDay) {
+    /** {@code spanishXp} is null without a Spanish course; {@code since} and {@code lastDay} are the streak's first and latest days, when there is one. */
+    public record Profile(String username, int streak, long totalXp, Long spanishXp, LocalDate since, LocalDate lastDay) {
     }
 
     /** Empty when nobody has that username. */
@@ -68,8 +68,9 @@ public class DuolingoClient {
         for (JsonNode course : user.path("courses")) {
             if ("es".equals(course.path("learningLanguage").asText())) spanish = (spanish == null ? 0 : spanish) + course.path("xp").asLong();
         }
+        JsonNode current = user.path("streakData").path("currentStreak");
         return Optional.of(new Profile(user.path("username").asText(username), user.path("streak").asInt(),
-                user.path("totalXp").asLong(), spanish, day(user.path("streakData").path("currentStreak").path("endDate").asText(""))));
+                user.path("totalXp").asLong(), spanish, day(current.path("startDate").asText("")), day(current.path("endDate").asText(""))));
     }
 
     private static LocalDate day(String text) {

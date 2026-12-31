@@ -63,7 +63,7 @@ class ConnectionControllerTest {
     void syncAnswersWithTheNewState() throws Exception {
         when(service.sync(true)).thenReturn(true);
         when(service.list()).thenReturn(List.of(new ConnectionView("DUOLINGO", "CONNECTED", false, "duo", null, Instant.parse("2026-12-31T06:00:00Z"),
-                new ConnectionView.DuolingoStats(3, 5889, 916L, 40))));
+                new ConnectionView.DuolingoStats(3, "2026-12-28", 5889, 916L, 40, java.util.Map.of()))));
         mvc.perform(post("/api/v1/connections/sync?force=true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.changed").value(true))

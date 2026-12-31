@@ -70,7 +70,7 @@ class ConnectionClientsTest {
     void readsADuolingoProfile() throws Exception {
         answers(200, "{\"users\":[{\"courses\":[{\"learningLanguage\":\"fr\",\"xp\":2463},{\"learningLanguage\":\"es\",\"xp\":916}],\"streak\":3,"
                 + "\"streakData\":{\"currentStreak\":{\"startDate\":\"2026-12-28\",\"length\":3,\"endDate\":\"2026-12-30\"}},\"username\":\"duo\",\"totalXp\":5889}]}");
-        assertEquals(new DuolingoClient.Profile("duo", 3, 5889, 916L, LocalDate.of(2026, 12, 30)), duolingo().profile("duo").orElseThrow());
+        assertEquals(new DuolingoClient.Profile("duo", 3, 5889, 916L, LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 30)), duolingo().profile("duo").orElseThrow());
         answers(200, "{\"users\":[{\"courses\":[],\"streak\":0,\"streakData\":{\"currentStreak\":null},\"username\":\"duo\",\"totalXp\":0}]}");
         var none = duolingo().profile("duo").orElseThrow();
         assertNull(none.spanishXp());

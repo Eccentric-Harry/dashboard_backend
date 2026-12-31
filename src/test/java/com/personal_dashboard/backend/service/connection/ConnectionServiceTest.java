@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
 
@@ -204,13 +205,24 @@ class ConnectionServiceTest {
     void duolingoCountsADayOnlyWhenSpanishXpWentUp() {
         given(Connection.builder().id("d").userId(ME).provider(Connection.DUOLINGO).status(Connection.CONNECTED).name("asha")
                 .totalXp(500L).spanishXp(300L).streak(4).lastSyncedAt(Instant.now().minus(Duration.ofDays(1))).build());
-        when(duolingo.profile("asha")).thenReturn(Optional.of(new DuolingoClient.Profile("asha", 5, 560, 340L, today)));
+        when(duolingo.profile("asha")).thenReturn(Optional.of(new DuolingoClient.Profile("asha", 5, 560, 340L, today.minusDays(4), today)));
         assertTrue(service.sync(false));
         assertEquals(40, ((Document) lastResult().get("$inc")).get("xpByDay." + today));
 
-        when(duolingo.profile("asha")).thenReturn(Optional.of(new DuolingoClient.Profile("asha", 5, 580, 300L, today)));
+        when(duolingo.profile("asha")).thenReturn(Optional.of(new DuolingoClient.Profile("asha", 5, 580, 300L, today.minusDays(4), today)));
         service.sync(true);
         assertNull(lastResult().get("$inc"), "XP in another course isn't Spanish");
+    }
+
+    @Test
+    void theViewShowsTheStreakAndTwoWeeksOfSpanish() {
+        given(Connection.builder().id("d").userId(ME).provider(Connection.DUOLINGO).status(Connection.CONNECTED).name("asha")
+                .streak(5).streakSince("2026-12-01").totalXp(560L).spanishXp(340L)
+                .xpByDay(Map.of(today.toString(), 40, today.minusDays(20).toString(), 90)).build());
+        var stats = service.list().getLast().duolingo();
+        assertEquals("2026-12-01", stats.streakSince());
+        assertEquals(Map.of(today.toString(), 40), stats.recentDays());
+        assertEquals(40, stats.spanishXpThisWeek());
     }
 
     @Test

@@ -29,6 +29,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -80,11 +82,14 @@ public class ConnectionService {
     }
 
     private static ConnectionView.DuolingoStats stats(Connection c) {
-        String monday = LocalDate.now(ZONE).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString();
-        int week = c.getXpByDay() == null ? 0 : c.getXpByDay().entrySet().stream()
-                .filter(e -> e.getKey().compareTo(monday) >= 0).mapToInt(Map.Entry::getValue).sum();
-        return new ConnectionView.DuolingoStats(c.getStreak() == null ? 0 : c.getStreak(),
-                c.getTotalXp() == null ? 0 : c.getTotalXp(), c.getSpanishXp(), week);
+        LocalDate today = LocalDate.now(ZONE);
+        String monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString();
+        String from = today.minusDays(13).toString();
+        Map<String, Integer> recent = new TreeMap<>(c.getXpByDay() == null ? Map.of() : c.getXpByDay());
+        recent.keySet().removeIf(day -> day.compareTo(from) < 0);
+        int week = recent.entrySet().stream().filter(e -> e.getKey().compareTo(monday) >= 0).mapToInt(Map.Entry::getValue).sum();
+        return new ConnectionView.DuolingoStats(c.getStreak() == null ? 0 : c.getStreak(), c.getStreakSince(),
+                c.getTotalXp() == null ? 0 : c.getTotalXp(), c.getSpanishXp(), week, recent);
     }
 
     // ── Connect ─────────────────────────────────────────────────────────
@@ -164,6 +169,7 @@ public class ConnectionService {
         c.setStatus(Connection.CONNECTED);
         c.setError(null);
         c.setStreak(profile.streak());
+        c.setStreakSince(text(profile.since()));
         c.setTotalXp(profile.totalXp());
         c.setSpanishXp(profile.spanishXp());
         c.setLastSyncedAt(Instant.now());
@@ -233,10 +239,14 @@ public class ConnectionService {
         return changed;
     }
 
+    private static String text(LocalDate day) {
+        return day == null ? null : day.toString();
+    }
+
     private boolean syncDuolingo(Connection c, Instant now, Update result) {
         DuolingoClient.Profile p = duolingo.profile(c.getName())
                 .orElseThrow(() -> new ConnectionException("That Duolingo username is gone. Connect the new one.", true));
-        result.set("streak", p.streak()).set("totalXp", p.totalXp()).set("spanishXp", p.spanishXp());
+        result.set("streak", p.streak()).set("streakSince", text(p.since())).set("totalXp", p.totalXp()).set("spanishXp", p.spanishXp());
         long gained = c.getSpanishXp() == null || p.spanishXp() == null ? 0 : p.spanishXp() - c.getSpanishXp();
         if (gained > 0) {
             // Seen today, but earned on the profile's latest day when that's after the last look.
@@ -245,7 +255,8 @@ public class ConnectionService {
             LocalDate day = p.lastDay() != null && !p.lastDay().isBefore(lastLook) && !p.lastDay().isAfter(today) ? p.lastDay() : today;
             result.inc("xpByDay." + day, (int) gained);
         }
-        return gained > 0 || p.totalXp() != (c.getTotalXp() == null ? -1 : c.getTotalXp()) || !Integer.valueOf(p.streak()).equals(c.getStreak());
+        return gained > 0 || p.totalXp() != (c.getTotalXp() == null ? -1 : c.getTotalXp()) || !Integer.valueOf(p.streak()).equals(c.getStreak())
+                || !Objects.equals(text(p.since()), c.getStreakSince());
     }
 
     private boolean syncStrava(Connection c, Instant now, Update result) {

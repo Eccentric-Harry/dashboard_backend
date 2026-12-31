@@ -68,6 +68,8 @@ public class Connection implements UserOwnedDocument {
     // ── Duolingo: what the public profile said last ─────────────────────
 
     private Integer streak;
+    /** yyyy-MM-dd the running streak began; null without one. */
+    private String streakSince;
     private Long totalXp;
     /** Null when the profile has no Spanish course. */
     private Long spanishXp;

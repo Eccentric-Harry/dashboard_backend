@@ -1,6 +1,7 @@
 package com.personal_dashboard.backend.dto;
 
 import java.time.Instant;
+import java.util.Map;
 
 /** What the app may know about a connection. Keys and tokens are never in here. */
 public record ConnectionView(
@@ -14,7 +15,11 @@ public record ConnectionView(
         Instant lastSyncedAt,
         DuolingoStats duolingo) {
 
-    /** {@code spanishXp} is null when the profile has no Spanish course. */
-    public record DuolingoStats(int streak, long totalXp, Long spanishXp, int spanishXpThisWeek) {
+    /**
+     * {@code spanishXp} is null when the profile has no Spanish course. {@code recentDays} holds the last
+     * two weeks' Spanish XP by yyyy-MM-dd, only for days a gain was seen: an absent day is unknown.
+     */
+    public record DuolingoStats(int streak, String streakSince, long totalXp, Long spanishXp, int spanishXpThisWeek,
+                                Map<String, Integer> recentDays) {
     }
 }
